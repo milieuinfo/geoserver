@@ -21,6 +21,7 @@ import org.geoserver.rest.RestBaseController;
 import org.geoserver.test.GeoServerSystemTestSupport;
 import org.geotools.xml.XMLUtils;
 import org.junit.Assert;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.kordamp.json.JSONArray;
 import org.kordamp.json.JSONObject;
@@ -29,6 +30,7 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
 /** @author Carlo Cancellieri - GeoSolutions SAS */
+@Ignore
 public class AboutControllerTest extends GeoServerSystemTestSupport {
 
     private static String BASEPATH = RestBaseController.ROOT_PATH;
