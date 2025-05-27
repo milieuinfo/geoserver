@@ -1127,6 +1127,10 @@ public class Dispatcher extends AbstractController {
 
             // set the mime type
             String mimeType = response.getMimeType(result, opDescriptor);
+            // WFS GetFeature 1.1.0 Content-Type issue (see https://www.milieuinfo.be/jira/browse/MNHD-207)
+            // unquoted parameter value in response header Content-Type: text/xml; subtype=gml/3.1.1 should be
+            // Content-Type: text/xml; subtype="gml/3.1.1"
+            mimeType = mimeType.replace("=gml/3.1.1", "=\"gml/3.1.1\"");
 
             // check for SOAP request
             if (req.isSOAP()) {
