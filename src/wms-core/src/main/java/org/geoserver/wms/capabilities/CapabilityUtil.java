@@ -122,7 +122,9 @@ public final class CapabilityUtil {
         Set<StyleInfo> stylesCopy;
         StyleInfo defaultStyle;
         synchronized (layer) {
-            stylesCopy = new HashSet<>(layer.getStyles());
+            // See WMS GetCapabilities and MaxScaleDenominator issue (see https://www.milieuinfo.be/jira/browse/GDIC-1354)
+            //stylesCopy = new HashSet<>(layer.getStyles());
+            stylesCopy = new HashSet<>();
             defaultStyle = layer.getDefaultStyle();
         }
         if (!stylesCopy.contains(defaultStyle)) {
