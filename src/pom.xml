@@ -7,9 +7,16 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0   http://maven.apache.org/maven-v4_0_0.xsd">
 
   <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.geoserver</groupId>
+    <artifactId>geoserver-root</artifactId>
+    <version>3.0.2.1-SNAPSHOT</version>
+  </parent>
+
   <groupId>org.geoserver</groupId>
   <artifactId>geoserver</artifactId>
-  <version>3.0.2</version>
+  <version>3.0.2.1-SNAPSHOT</version>
   <packaging>pom</packaging>
   <name>GeoServer</name>
   <inceptionYear>2006</inceptionYear>
@@ -55,9 +62,9 @@
   </modules>
 
   <scm>
-    <connection>scm:git:git://github.com/geoserver/geoserver.git</connection>
-    <developerConnection>scm:git:[fetch=]git://github.com/geoserver/geoserver.git[push=]git@github.com:geoserver/geoserver.git</developerConnection>
-    <url>https://github.com/geoserver/geoserver</url>
+    <connection>scm:git:git://github.com/milieuinfo/geoserver.git</connection>
+    <developerConnection>scm:git:[fetch=]git://github.com/milieuinfo/geoserver.git[push=]git@github.com:milieuinfo/geoserver.git</developerConnection>
+    <url>https://github.com/milieuinfo/geoserver</url>
   </scm>
 
   <ciManagement>
@@ -75,6 +82,8 @@
     </notifiers>
   </ciManagement>
 
+  <!-- DISABLE REMOTE REPOSTIORIES -->
+  <!--
   <distributionManagement>
     <repository>
       <uniqueVersion>false</uniqueVersion>
@@ -89,6 +98,7 @@
       <url>https://repo.osgeo.org/repository/geoserver-snapshots/</url>
     </snapshotRepository>
   </distributionManagement>
+  -->
 
   <properties>
     <!-- ================================ -->
@@ -1175,8 +1185,8 @@
     </dependency>
   </dependencies>
 
+  <!-- DISABLE REMOTE REPOSTIORIES
   <repositories>
-    <!-- Please do not add additional repositories as it slows the build down for everyone -->
     <repository>
       <releases>
         <enabled>true</enabled>
@@ -1187,19 +1197,6 @@
       <id>osgeo-releases</id>
       <name>OSGeo Nexus Release Repository</name>
       <url>https://repo.osgeo.org/repository/release/</url>
-      <!-- Access to OSGeo release repos:                                                  -->
-      <!-- geotools-releases                                                               -->
-      <!-- Geoserver-releases                                                              -->
-      <!-- geonetwork-releases                                                             -->
-      <!--                                                                                 -->
-      <!-- Cache of third-party repos (filtered by package):                               -->
-      <!-- Restlet maven Repository (http://maven.restlet.org)                             -->
-      <!-- ucar (https://artifacts.unidata.ucar.edu/content/repositories/unidata-releases) -->
-      <!-- geosolutions (https://maven.geo-solutions.it/)                                  -->
-      <!--                                                                                 -->
-      <!-- How to use:                                                                     -->
-      <!-- https://wiki.osgeo.org/wiki/SAC:Repo                                            -->
-      <!-- https://docs.geotools.org/latest/developer/procedures/add.html                  -->
     </repository>
 
     <repository>
@@ -1212,10 +1209,10 @@
       <id>osgeo-snapshots</id>
       <name>OSGeo Nexus Snapshot Repository</name>
       <url>https://repo.osgeo.org/repository/snapshot/</url>
-      <!-- Access to OSGeo snapshots repositories                                          -->
     </repository>
 
   </repositories>
+-->
 
   <build>
 
@@ -1737,10 +1734,15 @@
             <id>directories</id>
             <phase>initialize</phase>
             <goals>
-              <goal>highest-basedir</goal>
+              <!-- not highest-basedir: that resolves to the repository root (geoserver-root parent) instead of src/ -->
+              <goal>directory-of</goal>
             </goals>
             <configuration>
               <property>geoserverBaseDir</property>
+              <project>
+                <groupId>org.geoserver</groupId>
+                <artifactId>geoserver</artifactId>
+              </project>
             </configuration>
           </execution>
         </executions>
