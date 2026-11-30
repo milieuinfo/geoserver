@@ -6,6 +6,12 @@
  -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0   http://maven.apache.org/maven-v4_0_0.xsd">
 
+  <parent>
+    <groupId>org.geoserver</groupId>
+    <artifactId>geoserver-root</artifactId>
+    <version>3.0.3.0-SNAPSHOT</version>
+  </parent>
+
   <modelVersion>4.0.0</modelVersion>
   <groupId>org.geoserver</groupId>
   <artifactId>geoserver</artifactId>
@@ -75,26 +81,12 @@
     </notifiers>
   </ciManagement>
 
-  <distributionManagement>
-    <repository>
-      <uniqueVersion>false</uniqueVersion>
-      <id>nexus</id>
-      <name>OSGeo Release Repository</name>
-      <url>https://repo.osgeo.org/repository/Geoserver-releases/</url>
-    </repository>
-    <snapshotRepository>
-      <uniqueVersion>false</uniqueVersion>
-      <id>nexus</id>
-      <name>OSGeo Snapshot Repository</name>
-      <url>https://repo.osgeo.org/repository/geoserver-snapshots/</url>
-    </snapshotRepository>
-  </distributionManagement>
 
   <properties>
     <!-- ================================ -->
     <!-- Project version management       -->
     <!-- ================================ -->
-    <revision>3.0.3</revision>
+    <revision>3.0.3.0-SNAPSHOT</revision>
     <gt.version>35.3</gt.version>
     <gwc.version>2.0.3</gwc.version>
     <!-- -8<- [start:bom-versions] -->
@@ -1203,47 +1195,6 @@
     </dependency>
   </dependencies>
 
-  <repositories>
-    <!-- Please do not add additional repositories as it slows the build down for everyone -->
-    <repository>
-      <releases>
-        <enabled>true</enabled>
-      </releases>
-      <snapshots>
-        <enabled>false</enabled>
-      </snapshots>
-      <id>osgeo-releases</id>
-      <name>OSGeo Nexus Release Repository</name>
-      <url>https://repo.osgeo.org/repository/release/</url>
-      <!-- Access to OSGeo release repos:                                                  -->
-      <!-- geotools-releases                                                               -->
-      <!-- Geoserver-releases                                                              -->
-      <!-- geonetwork-releases                                                             -->
-      <!--                                                                                 -->
-      <!-- Cache of third-party repos (filtered by package):                               -->
-      <!-- Restlet maven Repository (http://maven.restlet.org)                             -->
-      <!-- ucar (https://artifacts.unidata.ucar.edu/content/repositories/unidata-releases) -->
-      <!-- geosolutions (https://maven.geo-solutions.it/)                                  -->
-      <!--                                                                                 -->
-      <!-- How to use:                                                                     -->
-      <!-- https://wiki.osgeo.org/wiki/SAC:Repo                                            -->
-      <!-- https://docs.geotools.org/latest/developer/procedures/add.html                  -->
-    </repository>
-
-    <repository>
-      <releases>
-        <enabled>false</enabled>
-      </releases>
-      <snapshots>
-        <enabled>true</enabled>
-      </snapshots>
-      <id>osgeo-snapshots</id>
-      <name>OSGeo Nexus Snapshot Repository</name>
-      <url>https://repo.osgeo.org/repository/snapshot/</url>
-      <!-- Access to OSGeo snapshots repositories                                          -->
-    </repository>
-
-  </repositories>
 
   <build>
 
@@ -1770,10 +1721,16 @@
             <id>directories</id>
             <phase>initialize</phase>
             <goals>
-              <goal>highest-basedir</goal>
+              <goal>directory-of</goal>
             </goals>
             <configuration>
               <property>geoserverBaseDir</property>
+              <!-- not highest-basedir: in this fork src/pom.xml has the geoserver-root parent one level up,
+                   which would point geoserverBaseDir at the repository root instead of src/ -->
+              <project>
+                <groupId>org.geoserver</groupId>
+                <artifactId>geoserver</artifactId>
+              </project>
             </configuration>
           </execution>
         </executions>
@@ -2696,6 +2653,42 @@
           </plugin>
         </plugins>
       </build>
+    </profile>
+
+    <!--
+      Builds the selection of community and extension modules of Departement Omgeving
+      together with the core modules.
+    -->
+    <profile>
+      <id>domg</id>
+      <modules>
+        <!-- community modules -->
+        <module>community/hz-cluster</module>
+        <module>community/jdbcconfig</module>
+        <module>community/jdbcstore</module>
+        <module>community/ogcapi</module>
+        <module>community/taskmanager</module>
+        <module>community/cog</module>
+        <module>community/s3-geotiff</module>
+        <!-- extension modules -->
+        <module>extension/app-schema</module>
+        <module>extension/kml</module>
+        <module>extension/control-flow</module>
+        <module>extension/vectortiles</module>
+        <module>extension/csw</module>
+        <module>extension/metadata</module>
+        <module>extension/security</module>
+        <module>extension/security/oidc-core</module>
+        <module>extension/security/oidc-web</module>
+        <module>extension/web-resource</module>
+        <module>extension/inspire</module>
+        <module>extension/gwc-s3</module>
+        <!-- extension modules required by community/ogcapi -->
+        <module>extension/ogcapi</module>
+        <module>extension/css</module>
+        <module>extension/mbstyle</module>
+        <module>extension/wps</module>
+      </modules>
     </profile>
 
   </profiles>
