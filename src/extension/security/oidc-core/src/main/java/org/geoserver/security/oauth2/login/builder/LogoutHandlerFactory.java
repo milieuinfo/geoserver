@@ -8,6 +8,7 @@ import static org.geoserver.security.filter.GeoServerLogoutFilter.LOGOUT_REDIREC
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.function.Supplier;
 import org.springframework.security.oauth2.client.oidc.web.logout.OidcClientInitiatedLogoutSuccessHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.web.RedirectStrategy;
@@ -30,10 +31,25 @@ public class LogoutHandlerFactory {
      *     request attribute
      */
     public LogoutSuccessHandler create(ClientRegistrationRepository repo, String postLogoutRedirectUri) {
-        OidcClientInitiatedLogoutSuccessHandler handler = new OidcClientInitiatedLogoutSuccessHandler(repo);
-        handler.setPostLogoutRedirectUri(postLogoutRedirectUri);
-        handler.setRedirectStrategy(new GeoServerLogoutRedirectStrategy());
-        return handler;
+        return create(repo, () -> postLogoutRedirectUri);
+    }
+
+    /**
+     * Variant of {@link #create(ClientRegistrationRepository, String)} that resolves the post logout redirect URI on
+     * every logout, so that it reflects the current request (e.g. a header based Proxy Base URL).
+     *
+     * @param repo client registration repository to look up the end_session_endpoint against; must not be null
+     * @param postLogoutRedirectUri supplies the {@code post_logout_redirect_uri} at logout time; may return null
+     * @return a {@link LogoutSuccessHandler} that hands the resolved logout URL back to GeoServer's logout filter via
+     *     request attribute
+     */
+    public LogoutSuccessHandler create(ClientRegistrationRepository repo, Supplier<String> postLogoutRedirectUri) {
+        return (request, response, authentication) -> {
+            OidcClientInitiatedLogoutSuccessHandler handler = new OidcClientInitiatedLogoutSuccessHandler(repo);
+            handler.setPostLogoutRedirectUri(postLogoutRedirectUri.get());
+            handler.setRedirectStrategy(new GeoServerLogoutRedirectStrategy());
+            handler.onLogoutSuccess(request, response, authentication);
+        };
     }
 
     /**

@@ -52,7 +52,6 @@ import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationF
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
-import org.springframework.security.web.RequestMatcherRedirectFilter;
 import org.springframework.security.web.authentication.logout.LogoutSuccessHandler;
 import org.springframework.security.web.savedrequest.RequestCacheAwareFilter;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -183,7 +182,7 @@ public class GeoServerOAuth2LoginAuthenticationFilterBuilder implements OAuth2Cl
     public LogoutSuccessHandler getLogoutSuccessHandler() {
         if (logoutSuccessHandler == null) {
             logoutSuccessHandler = new LogoutHandlerFactory()
-                    .create(getClientRegistrationRepository(), configuration.getPostLogoutRedirectUri());
+                    .create(getClientRegistrationRepository(), configuration::getPostLogoutRedirectUri);
         }
         return logoutSuccessHandler;
     }
@@ -320,8 +319,9 @@ public class GeoServerOAuth2LoginAuthenticationFilterBuilder implements OAuth2Cl
                 boolean lFullyAuthenticated = !trust.isAnonymous(lAuth) && !trust.isRememberMe(lAuth);
                 return !lFullyAuthenticated;
             };
-            redirectToProviderFilter =
-                    new RequestMatcherRedirectFilter(lMatcher, configuration.getAuthenticationEntryPointRedirectUri());
+            // the target is resolved per request, so that a header based Proxy Base URL is honored
+            redirectToProviderFilter = new DynamicRequestMatcherRedirectFilter(
+                    lMatcher, configuration::getAuthenticationEntryPointRedirectUri);
         }
         return redirectToProviderFilter;
     }

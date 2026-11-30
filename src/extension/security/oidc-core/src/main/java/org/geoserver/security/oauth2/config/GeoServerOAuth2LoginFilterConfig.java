@@ -12,7 +12,6 @@ import static org.geoserver.security.oauth2.login.GeoServerOAuth2LoginAuthentica
 import java.io.Serial;
 import java.util.ArrayList;
 import java.util.List;
-import org.geoserver.config.GeoServer;
 import org.geoserver.platform.GeoServerExtensions;
 import org.geoserver.security.config.PreAuthenticatedUserNameFilterConfig;
 import org.geoserver.security.config.SecurityAuthFilterConfig;
@@ -274,8 +273,10 @@ public class GeoServerOAuth2LoginFilterConfig extends PreAuthenticatedUserNameFi
      * trailing slash. Resolution order:
      *
      * <ol>
-     *   <li>{@code PROXY_BASE_URL} environment variable / system property (container deployments)
-     *   <li>{@code proxyBaseUrl} from GeoServer settings ({@code global.xml} or per-workspace)
+     *   <li>the Proxy Base URL, i.e. the {@code PROXY_BASE_URL} environment variable / system property, or else
+     *       {@code proxyBaseUrl} from GeoServer settings ({@code global.xml} or per-workspace). Header templates such
+     *       as {@code ${X-Forwarded-Proto}://${X-Forwarded-Host}/geoserver} are expanded from the current request, see
+     *       {@link ProxyBaseUrlResolver}
      *   <li>Current HTTP request context path (when available)
      *   <li>{@link #OPENID_TEST_GS_PROXY_BASE} system property (test fallback)
      * </ol>
@@ -283,27 +284,16 @@ public class GeoServerOAuth2LoginFilterConfig extends PreAuthenticatedUserNameFi
      * @return the resolved base URI, or {@code null} if none of the above sources provides a value
      */
     private String resolveBaseRedirectUri() {
-        // 1. PROXY_BASE_URL env var / system property — highest priority, used in container
-        //    deployments where the env var overrides global.xml at runtime
-        String envProxyBase = GeoServerExtensions.getProperty("PROXY_BASE_URL");
-        if (StringUtils.hasText(envProxyBase)) {
-            return ensureTrailingSlash(envProxyBase);
+        // 1. Proxy Base URL (PROXY_BASE_URL property or GeoServer settings), with header templates expanded
+        String proxyBase = ProxyBaseUrlResolver.resolve();
+        if (StringUtils.hasText(proxyBase)) {
+            return ensureTrailingSlash(proxyBase);
         }
-        // 2. proxyBaseUrl from GeoServer settings (global.xml or per-workspace)
-        //    In GeoServer 3.x, getProxyBaseUrl() returns Optional<String> instead of String.
-        //    Calling Optional.toString() produces "Optional[url]", so we must unwrap it.
-        GeoServer gs = GeoServerExtensions.bean(GeoServer.class);
-        if (gs != null && gs.getSettings() != null) {
-            String url = unwrapToString(gs.getSettings().getProxyBaseUrl());
-            if (StringUtils.hasText(url)) {
-                return ensureTrailingSlash(url);
-            }
-        }
-        // 3. derive from current HTTP request context
+        // 2. derive from current HTTP request context
         if (RequestContextHolder.getRequestAttributes() != null) {
             return ServletUriComponentsBuilder.fromCurrentContextPath().build().toUriString() + "/";
         }
-        // 4. fallback to run tests without a full environment
+        // 3. fallback to run tests without a full environment
         String testBase = GeoServerExtensions.getProperty(OPENID_TEST_GS_PROXY_BASE);
         return testBase != null ? ensureTrailingSlash(testBase) : null;
     }
@@ -323,13 +313,7 @@ public class GeoServerOAuth2LoginFilterConfig extends PreAuthenticatedUserNameFi
      * <p>Package-visible for unit testing.
      */
     static String unwrapToString(Object value) {
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof java.util.Optional<?> opt) {
-            return opt.map(Object::toString).orElse(null);
-        }
-        return value.toString();
+        return ProxyBaseUrlResolver.unwrapToString(value);
     }
 
     public String getOidcUserNameAttribute() {
@@ -395,6 +379,30 @@ public class GeoServerOAuth2LoginFilterConfig extends PreAuthenticatedUserNameFi
             return oidcRedirectUri;
         }
         return redirectUri(REG_ID_OIDC);
+    }
+
+    /**
+     * Returns the redirect URI (where the provider sends the authorization code back to) for the given client
+     * registration, honoring explicitly set per-provider redirect URIs. Unless explicitly set, the URI is resolved
+     * against the current request, so that a header based Proxy Base URL yields the externally visible URL.
+     *
+     * @param pRegistrationId the (filter scoped) client registration id, e.g. {@code "openidconnect__oidc"}
+     * @return the redirect URI, or {@code null} for an unknown registration id
+     */
+    public String getRedirectUriForRegistration(String pRegistrationId) {
+        if (OAuth2ClientRegistrationId.isRegIdOfType(pRegistrationId, REG_ID_OIDC)) {
+            return getOidcRedirectUri();
+        }
+        if (OAuth2ClientRegistrationId.isRegIdOfType(pRegistrationId, REG_ID_GOOGLE)) {
+            return getGoogleRedirectUri();
+        }
+        if (OAuth2ClientRegistrationId.isRegIdOfType(pRegistrationId, REG_ID_GIT_HUB)) {
+            return getGitHubRedirectUri();
+        }
+        if (OAuth2ClientRegistrationId.isRegIdOfType(pRegistrationId, REG_ID_MICROSOFT)) {
+            return getMsRedirectUri();
+        }
+        return null;
     }
 
     /** @param redirectUri the redirectUri to set */

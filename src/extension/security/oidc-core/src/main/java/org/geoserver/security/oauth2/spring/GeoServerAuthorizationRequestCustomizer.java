@@ -24,6 +24,9 @@ import org.springframework.util.Assert;
  * <ul>
  *   <li>"response_mode" special case
  *   <li>PKCE
+ *   <li>"redirect_uri" resolved per request, so that a header based Proxy Base URL (e.g.
+ *       {@code ${X-Forwarded-Proto}://${X-Forwarded-Host}/geoserver}) yields the externally visible URL rather than the
+ *       one that was current when the client registration was built
  * </ul>
  *
  * @author awaterme
@@ -57,6 +60,11 @@ public class GeoServerAuthorizationRequestCustomizer implements Consumer<OAuth2A
                 applyPKCE(pBuilder);
             }
 
+            // redirect_uri: resolve against the current request (Proxy Base URL incl. header templates)
+            if (lRegId instanceof String lRegIdStr) {
+                applyRedirectUri(pBuilder, lRegIdStr);
+            }
+
             // ResponseMode: only for OIDC
             String lResponseMode = config.getOidcResponseMode();
             boolean lIsOidcRespMode = lResponseMode != null && !lResponseMode.isBlank();
@@ -65,6 +73,14 @@ public class GeoServerAuthorizationRequestCustomizer implements Consumer<OAuth2A
             }
         };
         pBuilder.attributes(lCustomizer);
+    }
+
+    private void applyRedirectUri(Builder pBuilder, String pRegId) {
+        String lRedirectUri = config.getRedirectUriForRegistration(pRegId);
+        if (lRedirectUri != null && !lRedirectUri.isBlank()) {
+            LOGGER.fine(() -> "Using redirect_uri '" + lRedirectUri + "' for registration '" + pRegId + "'.");
+            pBuilder.redirectUri(lRedirectUri);
+        }
     }
 
     /** @param pBuilder */

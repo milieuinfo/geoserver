@@ -44,6 +44,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import java.net.URLEncoder;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -56,6 +57,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
+import org.geoserver.config.GeoServer;
+import org.geoserver.config.GeoServerInfo;
+import org.geoserver.config.SettingsInfo;
 import org.geoserver.data.test.SystemTestData;
 import org.geoserver.ows.util.KvpUtils;
 import org.geoserver.platform.GeoServerExtensions;
@@ -211,6 +215,17 @@ public class GeoServerOAuth2LoginIntegrationTest extends GeoServerSystemTestSupp
     private String authService;
     private String baseRedirectUri = "http://localhost:8080/geoserver/";
     private String reqParamNonce;
+
+    /** Base URI the browser is expected to be redirected to; differs from {@link #baseRedirectUri} behind a proxy. */
+    private String expectedBaseRedirectUri = baseRedirectUri;
+
+    /** Extra headers (e.g. X-Forwarded-*) added to every request issued by the login flow helpers. */
+    private Map<String, String> proxyHeaders = Map.of();
+
+    private static final String HEADER_BASED_PROXY_BASE_URL = "${X-Forwarded-Proto}://${X-Forwarded-Host}/geoserver";
+    private static final String FORWARDED_PROTO = "https";
+    private static final String FORWARDED_HOST = "geoserver.example.com";
+    private static final String FORWARDED_BASE_URI = FORWARDED_PROTO + "://" + FORWARDED_HOST + "/geoserver/";
 
     public void setupWireMock() throws Exception {
         // Must match baseRedirectUri (without trailing slash) so that after XStream deserialization,
@@ -581,9 +596,92 @@ public class GeoServerOAuth2LoginIntegrationTest extends GeoServerSystemTestSupp
         verifyLogin();
     }
 
+    /**
+     * Same as {@link #testNoSignatureValidation()}, but GeoServer runs behind a reverse proxy and the global Proxy Base
+     * URL is header based ({@code ${X-Forwarded-Proto}://${X-Forwarded-Host}/geoserver}). The redirect to the login
+     * endpoint and the {@code redirect_uri} sent to the provider must use the values of the forwarded headers, not the
+     * unresolved template.
+     */
+    @Test
+    public void testNoSignatureValidationWithHeaderBasedProxyBaseUrl() throws Exception {
+        configureHeaderBasedProxyBaseUrl();
+
+        GeoServerSecurityManager manager = getSecurityManager();
+        GeoServerOAuth2LoginFilterConfig config =
+                (GeoServerOAuth2LoginFilterConfig) manager.loadFilterConfig("openidconnect", true);
+        config.setOidcAuthenticationMethodPostSecret(true);
+        config.setDisableSignatureValidation(true);
+        manager.saveFilter(config);
+
+        openIdService.stubFor(WireMock.post(urlPathEqualTo("/token"))
+                .withRequestBody(containing("grant_type=authorization_code"))
+                .withRequestBody(containing("client_id=" + CLIENT_ID))
+                .withRequestBody(containing("client_secret=" + CLIENT_SECRET))
+                .withRequestBody(containing("code=" + CODE))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+                        .withTransformers("token-endpoint", "break-signature")));
+
+        verifyLogin();
+    }
+
+    /**
+     * Same as {@link #testRoleExtraction()}, but GeoServer runs behind a reverse proxy and the global Proxy Base URL is
+     * header based ({@code ${X-Forwarded-Proto}://${X-Forwarded-Host}/geoserver}). The full login / logout flow must
+     * use the forwarded scheme and host, including the {@code redirect_uri} sent to the token endpoint.
+     */
+    @Test
+    public void testRoleExtractionWithHeaderBasedProxyBaseUrl() throws Exception {
+        configureHeaderBasedProxyBaseUrl();
+
+        // the redirect_uri in the token request must match the one sent in the authorization request
+        openIdService.stubFor(WireMock.post(urlPathEqualTo("/token"))
+                .withBasicAuth(CLIENT_ID, CLIENT_SECRET)
+                .withRequestBody(containing("grant_type=authorization_code"))
+                .withRequestBody(containing("code=" + CODE))
+                .withRequestBody(containing("redirect_uri="
+                        + URLEncoder.encode(
+                                FORWARDED_BASE_URI + "web/login/oauth2/code/openidconnect__oidc",
+                                StandardCharsets.UTF_8)))
+                .willReturn(aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+                        .withTransformers("token-endpoint")));
+
+        verifyLoginLogout();
+    }
+
+    /**
+     * Configures the global Proxy Base URL as {@code ${X-Forwarded-Proto}://${X-Forwarded-Host}/geoserver} with "Use
+     * headers for Proxy URL" enabled, and makes the login flow helpers send matching X-Forwarded-* headers.
+     */
+    private void configureHeaderBasedProxyBaseUrl() throws Exception {
+        GeoServer gs = getGeoServer();
+        GeoServerInfo global = gs.getGlobal();
+        SettingsInfo settings = global.getSettings();
+        settings.setProxyBaseUrl(HEADER_BASED_PROXY_BASE_URL);
+        settings.setUseHeadersProxyURL(true);
+        gs.save(global);
+
+        // re-save the filter so it is rebuilt against the new settings
+        GeoServerSecurityManager manager = getSecurityManager();
+        manager.saveFilter(manager.loadFilterConfig("openidconnect", true));
+
+        proxyHeaders = Map.of("X-Forwarded-Proto", FORWARDED_PROTO, "X-Forwarded-Host", FORWARDED_HOST);
+        expectedBaseRedirectUri = FORWARDED_BASE_URI;
+    }
+
+    /** Creates a request as {@link #createRequest(String)} does, adding the configured {@link #proxyHeaders}. */
+    private MockHttpServletRequest createProxiedRequest(String path) {
+        MockHttpServletRequest request = createRequest(path);
+        proxyHeaders.forEach(request::addHeader);
+        return request;
+    }
+
     private void verifyLogin() throws IOException, ServletException {
         // given: request a protected URL
-        MockHttpServletRequest webRequest = createRequest("web/");
+        MockHttpServletRequest webRequest = createProxiedRequest("web/");
 
         // when: execute request
         MockHttpServletResponse webResponse = executeOnSecurityFilters(webRequest);
@@ -593,10 +691,10 @@ public class GeoServerOAuth2LoginIntegrationTest extends GeoServerSystemTestSupp
         assertEquals(302, webResponse.getStatus());
         String location = webResponse.getHeader("Location");
         String authStartPath = "web/oauth2/authorization/openidconnect__oidc";
-        assertEquals(baseRedirectUri + authStartPath, location);
+        assertEquals(expectedBaseRedirectUri + authStartPath, location);
 
         // when: request to spring's initiate login endpoint is issued on same session
-        webRequest = createRequest("/" + authStartPath);
+        webRequest = createProxiedRequest("/" + authStartPath);
         webRequest.setSession(lSession);
         webResponse = executeOnSecurityFilters(webRequest);
 
@@ -611,8 +709,7 @@ public class GeoServerOAuth2LoginIntegrationTest extends GeoServerSystemTestSupp
             assertThat(
                     kvp,
                     Matchers.hasEntry(
-                            "redirect_uri",
-                            "http://localhost:8080/geoserver/web/login/oauth2/code/openidconnect__oidc"));
+                            "redirect_uri", expectedBaseRedirectUri + "web/login/oauth2/code/openidconnect__oidc"));
             assertThat(kvp, Matchers.hasEntry("scope", "openid profile email phone address"));
             assertThat(kvp, Matchers.hasEntry("response_type", "code"));
 
@@ -624,7 +721,7 @@ public class GeoServerOAuth2LoginIntegrationTest extends GeoServerSystemTestSupp
 
             // make believe we authenticated and got the redirect back, with the code
             MockHttpServletRequest codeRequest =
-                    createRequest("web/login/oauth2/code/openidconnect__oidc?code=" + CODE + "&state=" + state);
+                    createProxiedRequest("web/login/oauth2/code/openidconnect__oidc?code=" + CODE + "&state=" + state);
             codeRequest.setSession(lSession);
             executeOnSecurityFilters(codeRequest);
 
@@ -657,7 +754,7 @@ public class GeoServerOAuth2LoginIntegrationTest extends GeoServerSystemTestSupp
     private void verifyLoginLogoutInternal(Consumer<GeoServerUser> principalAssertions)
             throws IOException, ServletException {
         // given: request a protected URL
-        MockHttpServletRequest webRequest = createRequest("web/");
+        MockHttpServletRequest webRequest = createProxiedRequest("web/");
 
         // when: execute request
         MockHttpServletResponse webResponse = executeOnSecurityFilters(webRequest);
@@ -667,10 +764,10 @@ public class GeoServerOAuth2LoginIntegrationTest extends GeoServerSystemTestSupp
         assertEquals(302, webResponse.getStatus());
         String location = webResponse.getHeader("Location");
         String authStartPath = "web/oauth2/authorization/openidconnect__oidc";
-        assertEquals(baseRedirectUri + authStartPath, location);
+        assertEquals(expectedBaseRedirectUri + authStartPath, location);
 
         // when: request to spring's initiate login endpoint is issued on same session
-        webRequest = createRequest("/" + authStartPath);
+        webRequest = createProxiedRequest("/" + authStartPath);
         webRequest.setSession(lSession);
         webResponse = executeOnSecurityFilters(webRequest);
 
@@ -685,8 +782,7 @@ public class GeoServerOAuth2LoginIntegrationTest extends GeoServerSystemTestSupp
             assertThat(
                     kvp,
                     Matchers.hasEntry(
-                            "redirect_uri",
-                            "http://localhost:8080/geoserver/web/login/oauth2/code/openidconnect__oidc"));
+                            "redirect_uri", expectedBaseRedirectUri + "web/login/oauth2/code/openidconnect__oidc"));
             assertThat(kvp, Matchers.hasEntry("scope", "openid profile email phone address"));
             assertThat(kvp, Matchers.hasEntry("response_type", "code"));
 
@@ -698,7 +794,7 @@ public class GeoServerOAuth2LoginIntegrationTest extends GeoServerSystemTestSupp
 
             // make believe we authenticated and got the redirect back, with the code
             MockHttpServletRequest codeRequest =
-                    createRequest("web/login/oauth2/code/openidconnect__oidc?code=" + CODE + "&state=" + state);
+                    createProxiedRequest("web/login/oauth2/code/openidconnect__oidc?code=" + CODE + "&state=" + state);
             codeRequest.setSession(lSession);
             executeOnSecurityFilters(codeRequest);
 
@@ -725,7 +821,7 @@ public class GeoServerOAuth2LoginIntegrationTest extends GeoServerSystemTestSupp
             assertNotNull(lIdTokenValue);
 
             // when: logout
-            webRequest = createRequest("/logout");
+            webRequest = createProxiedRequest("/logout");
             webRequest.setSession(lSession);
             webResponse = executeOnSecurityFilters(webRequest);
 
