@@ -44,6 +44,11 @@ The Redirect Base URI determines the public-facing URL that your IDP will redire
 2.  **Proxy Base URL from GeoServer's Global Settings** --- the value configured in **Server > Global Settings** (stored in `global.xml`).
 3.  **Current HTTP request context** --- derived from the incoming request when no proxy base URL is configured.
 
+The Proxy Base URL is read the same way as for the OGC services:
+
+- [Environment parametrization](../../datadirectory/configtemplate.md) applies to it. With `-DALLOW_ENV_PARAMETRIZATION=true` a value such as `${PUBLIC_URL}/geoserver` is resolved from the environment.
+- With [Use headers for Proxy URL](../../configuration/globalsettings.md#config_globalsettings_proxy_headers) enabled, a template such as `${X-Forwarded-Proto}://${X-Forwarded-Host}/geoserver` is filled in from the headers of each request. A request without those headers uses its own URL.
+
 !!! note
     The Redirect Base URI is resolved **dynamically**. If the administrator changes the global Proxy Base URL or the `PROXY_BASE_URL` environment variable, the OIDC filter will pick up the change automatically without requiring a re-save of the filter configuration.
     

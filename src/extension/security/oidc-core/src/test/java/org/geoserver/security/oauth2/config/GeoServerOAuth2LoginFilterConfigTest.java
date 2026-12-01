@@ -19,6 +19,9 @@ import org.geoserver.config.util.XStreamPersisterFactory;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * Unit tests for {@link GeoServerOAuth2LoginFilterConfig}, specifically covering the fixes in GEOS-11994:
@@ -86,6 +89,54 @@ public class GeoServerOAuth2LoginFilterConfigTest {
         GeoServerOAuth2LoginFilterConfig config = new GeoServerOAuth2LoginFilterConfig();
 
         assertEquals("https://proxy.example.com/geoserver/", config.getBaseRedirectUri());
+    }
+
+    /**
+     * A PROXY_BASE_URL made of request headers cannot be resolved without a request: the template must not come out as
+     * it is, the next source applies.
+     */
+    @Test
+    public void testProxyBaseUrlTemplate_notReturnedRaw() {
+        System.setProperty("PROXY_BASE_URL", "${X-Forwarded-Proto}://${X-Forwarded-Host}/geoserver");
+        System.setProperty(GeoServerOAuth2LoginFilterConfig.OPENID_TEST_GS_PROXY_BASE, "http://fallback/geoserver");
+        GeoServerOAuth2LoginFilterConfig config = new GeoServerOAuth2LoginFilterConfig();
+
+        assertEquals("http://fallback/geoserver/", config.getBaseRedirectUri());
+        assertEquals("http://fallback/geoserver/web/login/oauth2/code/oidc", config.getOidcRedirectUri());
+        assertEquals("http://fallback/geoserver/web/", config.getPostLogoutRedirectUri());
+    }
+
+    /** With a request, and nothing to resolve the template with, the URL of the request applies. */
+    @Test
+    public void testProxyBaseUrlTemplate_fallsBackToRequestUrl() {
+        System.setProperty("PROXY_BASE_URL", "${X-Forwarded-Proto}://${X-Forwarded-Host}/geoserver");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setScheme("https");
+        request.setServerName("gs.example.com");
+        request.setServerPort(443);
+        request.setContextPath("/geoserver");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        try {
+            GeoServerOAuth2LoginFilterConfig config = new GeoServerOAuth2LoginFilterConfig();
+            assertEquals("https://gs.example.com/geoserver/", config.getBaseRedirectUri());
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    public void testRedirectUri_byRegistrationId() {
+        System.setProperty(GeoServerOAuth2LoginFilterConfig.OPENID_TEST_GS_PROXY_BASE, "http://example/gs");
+        GeoServerOAuth2LoginFilterConfig config = new GeoServerOAuth2LoginFilterConfig();
+        config.setName("myFilter");
+
+        assertEquals(config.getOidcRedirectUri(), config.getRedirectUri("myFilter__oidc"));
+        assertEquals(config.getGoogleRedirectUri(), config.getRedirectUri("myFilter__google"));
+        assertEquals(config.getGitHubRedirectUri(), config.getRedirectUri("myFilter__gitHub"));
+        assertEquals(config.getMsRedirectUri(), config.getRedirectUri("myFilter__microsoft"));
+        assertEquals(config.getOidcRedirectUri(), config.getRedirectUri("oidc"));
+        assertNull(config.getRedirectUri("myFilter__unknown"));
+        assertNull(config.getRedirectUri(null));
     }
 
     /** PROXY_BASE_URL should have a trailing slash appended if missing. */
