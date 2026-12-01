@@ -35,14 +35,7 @@ pipeline {
             when {
                 not { expression { env.BRANCH_IS_PRIMARY } }
             }
-            parallel {
-                stage("Trivy scan") {
-                    steps {
-                        script {
-                            trivy.scanFilesystem([targetPath: 'pom.xml', ignoreFile: '.trivyignore.yaml'])
-                        }
-                    }
-                }
+            stages {
                 stage("Maven verify") {
                     when {
                         expression { !(params.DEPLOY ?: false) }
@@ -63,6 +56,16 @@ pipeline {
                             maven.goal([goal: 'deploy',
                                         profile: 'release,communityRelease',
                                         skipTests: true])
+                        }
+                    }
+                }
+                stage("Trivy scan") {
+                    steps {
+                        script {
+                            // TODO: scan the resulting geoserver.war file instead
+                            withEnv(['TRIVY_TIMEOUT=20m']) {
+                                trivy.scanFilesystem([targetPath: 'pom.xml', ignoreFile: '.trivyignore.yaml'])
+                            }
                         }
                     }
                 }
