@@ -17,6 +17,10 @@
    		class="org.geoserver.cluster.hazelcast.HzResourceNotificationDispatcher" >
    </bean>
    <alias name="hzResourceNotificationDispatcher" alias="resourceNotificationDispatcher" />
+   <!-- the alias above loses against gs-main's resourceNotificationDispatcher bean when gs-main's
+        applicationContext.xml happens to be loaded last; this makes the override independent of load order -->
+   <bean id="hzResourceNotificationDispatcherRegistrar"
+         class="org.geoserver.cluster.hazelcast.HzResourceNotificationDispatcherRegistrar"/>
    
    <bean id="hzCluster" 
          class="org.geoserver.cluster.hazelcast.HzCluster">
