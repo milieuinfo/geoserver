@@ -54,7 +54,7 @@ pipeline {
                     steps {
                         script {
                             maven.goal([goal: 'deploy',
-                                        profile: 'release,communityRelease',
+                                        profile: 'domg',
                                         skipTests: true])
                         }
                     }
@@ -83,7 +83,7 @@ pipeline {
                     steps {
                         script {
                             maven.goal([goal     : 'release:clean release:prepare',
-                                        profile: 'release,communityRelease',
+                                        profile: 'domg',
                                         version  : env.VERSION,
                                         skipTests: true
                             ])
@@ -94,7 +94,7 @@ pipeline {
                     steps {
                         script {
                             maven.goal([goal: 'deploy',
-                                        profile: 'release,communityRelease'])
+                                        profile: 'domg'])
                         }
                     }
                 }
@@ -105,7 +105,7 @@ pipeline {
                     steps {
                         script {
                             maven.goal([goal     : 'release:perform',
-                                        profile: 'release,communityRelease',
+                                        profile: 'domg',
                                         version  : env.VERSION,
                                         skipTests: true
                             ])

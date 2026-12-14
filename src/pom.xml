@@ -2608,6 +2608,33 @@
       </build>
     </profile>
 
+    <!--
+      Builds the selection of community and extension modules of Departement Omgeving
+      together with the core modules.
+    -->
+    <profile>
+      <id>domg</id>
+      <modules>
+        <!-- community modules -->
+        <module>community/hz-cluster</module>
+        <module>community/jdbcconfig</module>
+        <module>community/jdbcstore</module>
+        <module>community/ogcapi</module>
+        <module>community/taskmanager</module>
+        <!-- extension modules -->
+        <module>extension/app-schema</module>
+        <module>extension/kml</module>
+        <module>extension/control-flow</module>
+        <module>extension/vectortiles</module>
+        <!-- extension modules required by community/ogcapi -->
+        <module>extension/ogcapi</module>
+        <module>extension/css</module>
+        <module>extension/mbstyle</module>
+        <module>extension/wps</module>
+        <module>extension/metadata</module>
+      </modules>
+    </profile>
+
   </profiles>
 
 </project>
