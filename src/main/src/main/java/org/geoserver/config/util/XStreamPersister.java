@@ -856,13 +856,14 @@ public class XStreamPersister {
                 if (entry.getValue() != null) {
                     Object value = entry.getValue();
                     String complexTypeId = getComplexTypeId(value.getClass());
-                    if (complexTypeId == null && value.getClass() != String.class) {
-                        // fall-back
+                    if (complexTypeId == null
+                            && value.getClass() != String.class
+                            && !backwardBriefIgnored.contains(value.getClass())) {
+                        // fall-back, unless the type is explicitly meant to be written as a plain string
                         complexTypeId = mapper().serializedClass(value.getClass());
                         try {
                             // verify permission and support
-                            mapper().lookupMapperOfType(SecurityMapper.class)
-                                    .realClass(complexTypeId);
+                            mapper().lookupMapperOfType(SecurityMapper.class).realClass(complexTypeId);
                         } catch (XStreamException e) {
                             complexTypeId = null;
                         }
